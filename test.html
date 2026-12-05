@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OCR 服务测试页</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --border: #e2e6ec;
+      --text: #1f2329;
+      --muted: #646a73;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+    }
+    .endpoint-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      max-width: 460px;
+    }
+    .endpoint-bar input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--card);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .dropzone.dragover {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+    .dropzone p {
+      margin: 4px 0;
+      font-size: 14px;
+    }
+    .dropzone .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .file-info {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .actions {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      padding: 9px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background .15s, opacity .15s;
+    }
+    button.primary {
+      background: var(--primary);
+      color: #fff;
+      flex: 1;
+    }
+    button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+    button.secondary {
+      background: #eef1f5;
+      color: var(--text);
+    }
+    button.secondary:hover:not(:disabled) { background: #e2e6ec; }
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+    .preview-wrap {
+      margin-top: 14px;
+      position: relative;
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fafafa;
+    }
+    .preview-wrap img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .preview-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .status {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .status.error { color: var(--danger); }
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .tab {
+      padding: 5px 12px;
+      font-size: 13px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .tab.active {
+      background: #eff6ff;
+      color: var(--primary);
+    }
+    .tabs .spacer { flex: 1; }
+    pre {
+      margin: 0;
+      padding: 12px;
+      background: #f8f9fb;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 600px;
+      overflow: auto;
+    }
+    .blocks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 600px;
+      overflow: auto;
+    }
+    .page-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .block-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .block-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+    .empty {
+      color: var(--muted);
+      font-size: 13px;
+      padding: 32px 0;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>OCR 服务测试</h1>
+      <div class="endpoint-bar">
+        <input id="endpoint" type="text" value="http://127.0.0.1:8866/v1/ocr" aria-label="接口地址">
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card">
+        <div id="dropzone" class="dropzone">
+          <p><strong>点击选择文件</strong>、拖拽到此处，或直接 <code>⌘V</code> 粘贴图片</p>
+          <p class="hint">支持常见图片格式与 PDF（最大 50 MB / 20 页）</p>
+          <input id="fileInput" type="file" accept="image/*,.pdf" hidden>
+        </div>
+
+        <div id="fileInfo" class="file-info" style="display:none;">
+          <span id="fileName"></span>
+          <span id="fileSize"></span>
+        </div>
+
+        <div class="actions">
+          <button id="submitBtn" class="primary" disabled>开始识别</button>
+          <button id="clearBtn" class="secondary" disabled>清空</button>
+        </div>
+
+        <div id="previewWrap" class="preview-wrap">
+          <img id="previewImg" alt="图片预览">
+          <canvas id="bboxCanvas"></canvas>
+        </div>
+      </section>
+
+      <section class="card">
+        <div id="status" class="status">等待上传文件...</div>
+
+        <div class="tabs">
+          <button class="tab active" data-tab="markdown">Markdown</button>
+          <button class="tab" data-tab="blocks">文字块</button>
+          <button class="tab" data-tab="json">原始 JSON</button>
+          <span class="spacer"></span>
+          <button id="copyBtn" class="secondary" style="padding:5px 10px;font-size:12px;" disabled>复制结果</button>
+        </div>
+
+        <div id="output">
+          <div class="empty">识别结果会显示在这里</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const endpointInput = document.getElementById("endpoint");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileInfo = document.getElementById("fileInfo");
+    const fileNameEl = document.getElementById("fileName");
+    const fileSizeEl = document.getElementById("fileSize");
+    const submitBtn = document.getElementById("submitBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const previewWrap = document.getElementById("previewWrap");
+    const previewImg = document.getElementById("previewImg");
+    const bboxCanvas = document.getElementById("bboxCanvas");
+    const statusEl = document.getElementById("status");
+    const outputEl = document.getElementById("output");
+    const copyBtn = document.getElementById("copyBtn");
+    const tabs = document.querySelectorAll(".tab");
+
+    let currentFile = null;
+    let currentPreviewUrl = null;
+    let lastResult = null;
+    let activeTab = "markdown";
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function clearBboxes() {
+      const ctx = bboxCanvas.getContext("2d");
+      ctx.clearRect(0, 0, bboxCanvas.width, bboxCanvas.height);
+    }
+
+    function drawBboxes(page) {
+      if (!page || !previewImg.naturalWidth || !page.width || !page.height) return;
+      bboxCanvas.width = page.width;
+      bboxCanvas.height = page.height;
+      const ctx = bboxCanvas.getContext("2d");
+      ctx.clearRect(0, 0, page.width, page.height);
+      ctx.strokeStyle = "#2563eb";
+      ctx.fillStyle = "rgba(37, 99, 235, 0.08)";
+      ctx.lineWidth = Math.max(2, Math.round(page.width / 400));
+      for (const block of page.blocks || []) {
+        const [x1, y1, x2, y2] = block.bbox;
+        ctx.fillRect(x1, y1, x2 - x1, y2 - y1);
+        ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      }
+    }
+
+    function setFile(file) {
+      currentFile = file;
+      lastResult = null;
+      copyBtn.disabled = true;
+      clearBboxes();
+
+      if (currentPreviewUrl) {
+        URL.revokeObjectURL(currentPreviewUrl);
+        currentPreviewUrl = null;
+      }
+
+      if (!file) {
+        fileInfo.style.display = "none";
+        previewWrap.style.display = "none";
+        submitBtn.disabled = true;
+        clearBtn.disabled = true;
+        statusEl.className = "status";
+        statusEl.textContent = "等待上传文件...";
+        outputEl.innerHTML = '<div class="empty">识别结果会显示在这里</div>';
+        return;
+      }
+
+      fileNameEl.textContent = file.name || "粘贴的图片";
+      fileSizeEl.textContent = formatBytes(file.size);
+      fileInfo.style.display = "flex";
+      submitBtn.disabled = false;
+      clearBtn.disabled = false;
+
+      if (file.type.startsWith("image/")) {
+        currentPreviewUrl = URL.createObjectURL(file);
+        previewImg.src = currentPreviewUrl;
+        previewWrap.style.display = "block";
+      } else {
+        previewWrap.style.display = "none";
+      }
+    }
+
+    function getMarkdownText(data) {
+      return data.pages
+        .map((p) => (data.page_count > 1 ? `<!-- 第 ${p.number} 页 -->\n${p.markdown}` : p.markdown))
+        .join("\n\n---\n\n");
+    }
+
+    function renderOutput() {
+      if (!lastResult) {
+        outputEl.innerHTML = '<div class="empty">识别结果会显示在这里</div>';
+        return;
+      }
+      if (activeTab === "markdown") {
+        const pre = document.createElement("pre");
+        pre.textContent = getMarkdownText(lastResult) || "(无识别文本)";
+        outputEl.replaceChildren(pre);
+      } else if (activeTab === "json") {
+        const pre = document.createElement("pre");
+        pre.textContent = JSON.stringify(lastResult, null, 2);
+        outputEl.replaceChildren(pre);
+      } else {
+        const list = document.createElement("div");
+        list.className = "blocks-list";
+        for (const page of lastResult.pages) {
+          const title = document.createElement("div");
+          title.className = "page-title";
+          title.textContent = `第 ${page.number} 页 (${page.width} × ${page.height}) · ${page.blocks.length} 个区域`;
+          list.appendChild(title);
+          for (const block of page.blocks) {
+            const item = document.createElement("div");
+            item.className = "block-item";
+            const meta = document.createElement("div");
+            meta.className = "block-meta";
+            const badge = document.createElement("span");
+            badge.className = "badge";
+            badge.textContent = block.label;
+            const coords = document.createElement("span");
+            coords.textContent = `[${block.bbox.join(", ")}]`;
+            meta.append(badge, coords);
+            const text = document.createElement("div");
+            text.textContent = block.text || "(空)";
+            item.append(meta, text);
+            list.appendChild(item);
+          }
+        }
+        outputEl.replaceChildren(list);
+      }
+    }
+
+    async function runOcr() {
+      if (!currentFile) return;
+      const url = endpointInput.value.trim();
+      if (!url) return;
+
+      submitBtn.disabled = true;
+      clearBtn.disabled = true;
+      copyBtn.disabled = true;
+      clearBboxes();
+
+      const started = performance.now();
+      statusEl.className = "status";
+      statusEl.textContent = "识别中... 0.0s";
+      const timer = setInterval(() => {
+        const sec = ((performance.now() - started) / 1000).toFixed(1);
+        statusEl.textContent = `识别中... ${sec}s`;
+      }, 100);
+
+      try {
+        const form = new FormData();
+        form.append("file", currentFile, currentFile.name || "upload.png");
+
+        const resp = await fetch(url, { method: "POST", body: form });
+        const elapsed = ((performance.now() - started) / 1000).toFixed(2);
+        const text = await resp.text();
+        let data;
+        try { data = JSON.parse(text); } catch { data = { detail: text }; }
+
+        if (!resp.ok) {
+          const reqId = data.request_id || resp.headers.get("X-Request-Id") || "-";
+          statusEl.className = "status error";
+          statusEl.textContent = `失败 (HTTP ${resp.status}, ${elapsed}s) · request_id: ${reqId}`;
+          const pre = document.createElement("pre");
+          pre.textContent = data.detail || JSON.stringify(data, null, 2);
+          outputEl.replaceChildren(pre);
+          return;
+        }
+
+        lastResult = data;
+        copyBtn.disabled = false;
+        statusEl.className = "status";
+        statusEl.innerHTML = `<span>成功 · ${data.page_count} 页 · ${elapsed}s</span><span>request_id: ${data.request_id}</span>`;
+        renderOutput();
+        if (currentFile.type.startsWith("image/") && data.pages.length > 0) {
+          drawBboxes(data.pages[0]);
+        }
+      } catch (err) {
+        statusEl.className = "status error";
+        statusEl.textContent = `请求失败：${err.message}（请确认 .venv/bin/python serve.py 已启动）`;
+      } finally {
+        clearInterval(timer);
+        submitBtn.disabled = false;
+        clearBtn.disabled = false;
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0] || null));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("dragover"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("dragover");
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    window.addEventListener("paste", (e) => {
+      const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith("image/"));
+      if (item) setFile(item.getAsFile());
+    });
+
+    submitBtn.addEventListener("click", runOcr);
+    clearBtn.addEventListener("click", () => { fileInput.value = ""; setFile(null); });
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        tabs.forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        activeTab = tab.dataset.tab;
+        renderOutput();
+      });
+    });
+    copyBtn.addEventListener("click", async () => {
+      if (!lastResult) return;
+      const content = activeTab === "json" ? JSON.stringify(lastResult, null, 2) : getMarkdownText(lastResult);
+      await navigator.clipboard.writeText(content);
+      copyBtn.textContent = "已复制";
+      setTimeout(() => { copyBtn.textContent = "复制结果"; }, 1200);
+    });
+  </script>
+</body>
+</html>

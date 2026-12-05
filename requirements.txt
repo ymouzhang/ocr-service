@@ -1,5 +1,0 @@
-paddlepaddle @ https://paddle-whl.cdn.bcebos.com/stable/cpu/paddlepaddle/paddlepaddle-3.3.1-cp311-cp311-linux_aarch64.whl ; platform_machine == "aarch64"
-paddlepaddle==3.3.1 ; platform_machine == "x86_64"
-paddlex[ocr,serving]==3.8.0
-modelscope-hub==0.7.3
-python-multipart==0.0.34
