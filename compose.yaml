@@ -1,0 +1,24 @@
+name: ocr-service
+
+services:
+  ocr:
+    build: .
+    init: true
+    restart: unless-stopped
+    read_only: true
+    ports:
+      - "${OCR_BIND_ADDRESS:-127.0.0.1}:${OCR_PORT:-8866}:8866"
+    volumes:
+      - ./models:/app/models
+      - ./.runtime/home:/root
+      - ./.runtime/tmp:/tmp
+      - ./.runtime/logs:/logs
+    logging:
+      driver: none
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8866/readyz', timeout=4).close()"]
+      start_period: 10m
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 1m

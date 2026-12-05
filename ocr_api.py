@@ -65,21 +65,15 @@ def document_result(results, request_id):
     return OcrDocument(request_id=request_id, page_count=len(pages), pages=pages)
 
 
-def register_routes(app: FastAPI, model_name, model_ready):
+def register_routes(app: FastAPI, model_name):
     app.title = "PaddleOCR 文档服务"
     app.version = "1.0"
     # 等待中的上传保持在临时文件中，每次只展开一份文档的页面。
     inference_lock = asyncio.Lock()
     error_model = {"model": AIStudioNoResultResponse}
 
-    @app.get("/readyz", summary="检查文档 API 和识别模型", responses={503: error_model})
+    @app.get("/readyz", summary="检查文档 API 和识别模型")
     def readiness():
-        try:
-            ready = model_ready()
-        except (OSError, RuntimeError, ValueError):
-            ready = False
-        if not ready:
-            raise HTTPException(503, "识别模型尚未就绪。")
         return {"status": "ready", "model": model_name}
 
     @app.post("/ocr", include_in_schema=False)

@@ -1,6 +1,30 @@
 # ocr-service
 
-供业务模块调用的 macOS HTTP 服务。上传图片或多页 PDF 后，同一请求返回逐页 Markdown、文字区域及其坐标。文档在 Apple Silicon Mac 上处理，PP-DocLayoutV4 在 CPU 上分析版面，MLX 在 Apple GPU 上运行 PaddleOCR-VL-1.8 官方权重。[ModelScope 模型卡](https://modelscope.cn/models/PaddlePaddle/PaddleOCR-VL-1.8)
+供其他模块调用的文档识别 HTTP 服务。在 Apple Silicon Mac 上使用 Docker Compose 运行，容器内由 CPU 执行 PP-DocLayoutV4 版面分析和 PaddleOCR-VL-1.8 文字识别。上传图片或多页 PDF 即可取得每页的 Markdown、文字块及坐标。[ModelScope 模型卡](https://modelscope.cn/models/PaddlePaddle/PaddleOCR-VL-1.8)
+
+## Docker Compose 部署
+
+启动 Docker Desktop，在项目目录执行
+
+```sh
+BUILDX_CONFIG="$PWD/.runtime/docker/buildx" docker compose up -d --build --wait
+```
+
+Compose 等待两个模型加载完成并通过健康检查。镜像包含 Python、用于版面分析的 Paddle 和用于文字识别的 Transformers。服务优先复用 `models/` 中的权重，缺少文件时从 ModelScope 的固定版本下载，两套完整权重合计约 2.1 GB。首次构建和下载需要联网。[PaddleOCR-VL-1.8 推理文档](https://www.paddleocr.ai/main/en/version3.x/algorithm/PaddleOCR-VL/PaddleOCR-VL-1.8.html)
+
+宿主机上的调用方使用 `http://127.0.0.1:8866`，同一 Compose 网络里的模块使用 `http://ocr:8866`。其他 Compose 项目可通过外部网络接入本项目的默认网络 `ocr-service_default`。默认端口仅发布到本机。需要跨主机调用时，设置 `OCR_BIND_ADDRESS` 为 Mac 的局域网地址，按需设置 `OCR_PORT`，然后再次执行部署命令。
+
+| 项目内路径 | 内容 |
+| --- | --- |
+| `models/` | 版面和识别模型，重新构建镜像时可复用 |
+| `.runtime/home/` | 推理框架和模型下载器的缓存 |
+| `.runtime/tmp/` | 上传文件和推理过程使用的临时文件 |
+| `.runtime/logs/service.log` | 启动、异常和请求日志 |
+| `.runtime/docker/buildx/` | Docker 构建客户端的状态记录 |
+
+容器根文件系统只读，应用写入通过上述目录绑定到项目内。Docker Desktop 自身管理的镜像层和容器记录位于它的磁盘镜像中。[Docker Desktop 的 macOS 存储说明](https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/#where-does-docker-desktop-store-linux-containers-and-images)
+
+用 `docker compose ps` 查看就绪状态，使用 `docker compose down` 停止并移除服务容器。再次启动时会复用项目中的模型。
 
 ## HTTP 接口
 
@@ -9,7 +33,7 @@
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | POST | `/v1/ocr` | 提交 `multipart/form-data`，必填字段 `file` 为图片或 PDF 的二进制内容 |
-| GET | `/readyz` | 查询文档服务和 MLX 模型是否就绪，成功返回 `{"status":"ready","model":"PaddleOCR-VL-1.8"}` |
+| GET | `/readyz` | 模型就绪后返回 `{"status":"ready","model":"PaddleOCR-VL-1.8"}` |
 
 以下函数可直接在使用 `requests` 的 Python 业务模块中调用。其他语言使用相同的表单字段即可。
 
@@ -50,14 +74,6 @@ def recognize_document(path, base_url="http://127.0.0.1:8866"):
 
 `number` 从 1 开始。`width`、`height` 是识别时的页面像素尺寸，PDF 使用渲染后的页面尺寸。`bbox` 依次是左、上、右、下边界，以页面左上角为原点。`request_id` 可用于在服务日志中查找本次识别。
 
-缺少文件、空文件或无法解码时返回 HTTP 422，错误体包含 `errorCode`、`errorMsg` 和 `logId`。模型暂不可用时，`/readyz` 返回 HTTP 503。多个模块可同时提交请求，服务依次使用同一份模型处理上传的文档。
+缺少文件、空文件或无法解码时返回 HTTP 422，错误体包含 `errorCode`、`errorMsg` 和 `logId`。多个模块可同时提交请求，服务依次使用同一份模型处理上传的文档。
 
-需要 Markdown 引用的图像数据或 PaddleX 高级版面参数时，可调用 `POST /layout-parsing`。该接口接受 JSON，其中 `file` 为 Base64，`fileType` 取 `0` 表示 PDF、`1` 表示图片。逐页完整结果在 `result.layoutParsingResults` 中。图表和印章可分别通过 `useChartRecognition` 和 `useSealRecognition` 开启识别。MLX 使用模型预处理器的像素范围，忽略请求里的 `minPixels` 和 `maxPixels`。[PaddleOCR-VL 文档](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html)
-
-## 安装与运行
-
-在装有 Python 3 和 uv 的 Apple Silicon Mac 上，双击项目中的 **install.command**。首次安装需要联网获取依赖和约 2.1 GB 的模型文件，安装程序会复用已有权重。看到“服务已就绪”后即可关闭安装窗口。
-
-服务以当前用户的 LaunchAgent 注册在 `~/Library/LaunchAgents/local.ocr-service.plist`。macOS 在该用户登录时启动服务，并在进程意外退出后重新启动。运行代码、依赖和模型存放在 `~/Library/Application Support/ocr-service/`，日志位于 `~/Library/Logs/ocr-service/service.log`。[Apple 后台服务说明](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
-
-其他模块在同一台 Mac 上使用默认地址即可。跨主机调用时，把项目 `config.json` 中的 `host` 改为这台 Mac 的局域网地址，再次打开安装程序。调用方使用该地址和配置的 `port`。同一安装入口也用于更新服务版本。
+需要 Markdown 引用的图像数据或 PaddleX 高级版面参数时，可调用 `POST /layout-parsing`。该接口接受 JSON，其中 `file` 为 Base64，`fileType` 取 `0` 表示 PDF、`1` 表示图片。逐页完整结果在 `result.layoutParsingResults` 中。图表和印章可分别通过 `useChartRecognition` 和 `useSealRecognition` 开启识别。[PaddleOCR-VL 文档](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html)
